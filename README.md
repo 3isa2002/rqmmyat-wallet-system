@@ -1,6 +1,26 @@
 # Wallet & Instant P2P Transfer System
 
-A **Laravel 12** application for managing multi-user digital wallets and executing instant peer-to-peer (P2P) balance transfers with **strict server-side fee calculation**, **immutable financial auditability**, **deadlock-free pessimistic concurrency control**, and **idempotency duplicate-request protection**.
+![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?style=flat-square&logo=php&logoColor=white)
+![Laravel](https://img.shields.io/badge/Laravel-12-FF2D20?style=flat-square&logo=laravel&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-InnoDB-4479A1?style=flat-square&logo=mysql&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+![Tests](https://img.shields.io/badge/PHPUnit-24%20Passed%20(152%20Assertions)-10B981?style=flat-square)
+
+A production-grade **Laravel 12** application for managing multi-user digital wallets and executing instant peer-to-peer (P2P) balance transfers with **strict server-side fee calculation**, **immutable financial auditability**, **deadlock-free pessimistic concurrency control**, **idempotency duplicate-request protection**, and **multi-period transfer analytics scaled for 1,000,000+ accounts**.
+
+---
+
+## Screenshots
+
+### Interactive Blade + Tailwind CSS Wallet Dashboard
+Zero-reload P2P transfer execution, server-side fee feedback, live wallet balance updates, and real-time ledger audit trail:
+
+![Interactive Wallet Dashboard](docs/screenshots/wallet-dashboard.png)
+
+### Concurrent Load & Live API Response Inspector
+Real-time multi-worker HTTP stress verification demonstrating `201 Created`, `200 Idempotent Replay`, `422` business-rule rejections, live balance deltas, and raw Request/Response JSON inspection:
+
+![Concurrent Load & Live API Response Inspector](docs/screenshots/concurrency-inspector.png)
 
 ---
 
@@ -9,10 +29,10 @@ A **Laravel 12** application for managing multi-user digital wallets and executi
 - **Clean Layered Architecture (Zero Business Logic in Controllers):**
   - **Form Requests** (`ExecuteTransferRequest`, `ListWalletTransactionsRequest`) handle input validation and construct immutable **PHP 8.2 `readonly` DTOs**.
   - **Strategy / Contract Pattern** (`FeeCalculatorInterface` & `ConfigurableFeeCalculator`) computes transfer fees exclusively on the server using arbitrary-precision `bcmath`.
-  - **Domain Services** (`ExecuteTransferService`, `IdempotencyService`, `WalletQueryService`) encapsulate ACID transaction boundaries, row locking, and ledger persistence.
+  - **Domain Services** (`ExecuteTransferService`, `IdempotencyService`, `WalletQueryService`, `TransferAnalyticsService`) encapsulate ACID transaction boundaries, row locking, analytics, and ledger persistence.
   - **Backed Enums** (`WalletStatus`, `TransferStatus`, `TransactionType`, `TransactionDirection`, `IdempotencyStatus`) and **Domain Exceptions** ensure type safety and standardized JSON error responses (`404`, `409`, `422`).
   - **Eloquent API Resources** (`WalletResource`, `TransferSummaryResource`, `WalletTransactionResource`) enforce clean API contracts.
-- **Financial Accuracy & Complete Audit Trail:**
+- **Financial Accuracy & Immutable Audit Trail:**
   - All monetary columns use MySQL `DECIMAL(18, 2)` paired with PHP `bcmath` (`bcadd`, `bcsub`, `bcmul`, `bcdiv`, `bccomp`) — eliminating IEEE-754 floating-point drift.
   - Database-level `CHECK` constraints enforce non-negative wallet balances (`balance >= 0`), positive transfer amounts, and distinct sender/receiver wallets.
   - Every balance movement writes immutable entries to `wallet_transactions` recording exact `balance_before` and `balance_after`. An Eloquent model guard throws a `LogicException` if any code attempts to update or delete an existing ledger entry.
@@ -23,8 +43,49 @@ A **Laravel 12** application for managing multi-user digital wallets and executi
   - `POST /api/transfers` enforces an `Idempotency-Key` header backed by the `idempotency_keys` table and a unique key on `transfers.idempotency_key`.
   - Retrying the same request due to network timeouts replays the cached response (`X-Idempotent-Replayed: true`) without charging the sender twice.
   - Reusing an `Idempotency-Key` with altered parameters is detected via SHA-256 canonical payload hashing and rejected (`422 IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`), while concurrent in-flight duplicates receive `409 IDEMPOTENCY_REQUEST_IN_PROGRESS`.
-- **Interactive Blade + Tailwind CSS Dashboard:**
-  - Crisp Light-mode single-page console at `GET /` scaled for **1,000,000+ accounts**, featuring platform liquidity KPIs, **Hourly / Daily / Weekly / Monthly transfer volume & fee revenue analytics**, a searchable/paginated account explorer, a zero-reload `fetch()` transfer form with live DOM updates and toast notifications, and a filterable/paginated transaction audit trail.
+- **1M-Scale Analytics & Interactive Blade Dashboard:**
+  - Light-mode single-page console at `GET /` featuring platform liquidity KPIs, **Hourly / Daily / Weekly / Monthly transfer volume & fee revenue analytics**, a searchable/paginated account explorer, a zero-reload `fetch()` transfer form, and a filterable/paginated transaction audit trail.
+
+---
+
+## Project Architecture
+
+```text
+app/
+├── Contracts/FeeCalculatorInterface.php
+├── Console/Commands/SeedMillionAccountsCommand.php
+├── DTOs/
+│   ├── FeeCalculationData.php
+│   ├── TransactionFilterData.php
+│   ├── TransferData.php
+│   └── TransferResultData.php
+├── Enums/
+│   ├── IdempotencyStatus.php
+│   ├── TransactionDirection.php
+│   ├── TransactionType.php
+│   ├── TransferStatus.php
+│   └── WalletStatus.php
+├── Exceptions/
+│   ├── CurrencyMismatchException.php
+│   ├── DomainException.php
+│   ├── IdempotencyConflictException.php
+│   ├── InactiveWalletException.php
+│   ├── InsufficientBalanceException.php
+│   ├── InvalidTransferAmountException.php
+│   └── SelfTransferException.php
+├── Http/
+│   ├── Controllers/
+│   │   ├── Api/{TransferAnalyticsController,TransferController,WalletController,WalletTransactionController}.php
+│   │   └── Web/DashboardController.php
+│   ├── Requests/{ExecuteTransferRequest,ListWalletTransactionsRequest}.php
+│   └── Resources/{TransferSummaryResource,WalletResource,WalletTransactionResource}.php
+├── Models/{IdempotencyKey,Transfer,User,Wallet,WalletTransaction}.php
+└── Services/
+    ├── Fee/ConfigurableFeeCalculator.php
+    ├── Idempotency/IdempotencyService.php
+    └── Transfer/{ExecuteTransferService,TransferAnalyticsService}.php
+    └── Wallet/WalletQueryService.php
+```
 
 ---
 
@@ -33,7 +94,7 @@ A **Laravel 12** application for managing multi-user digital wallets and executi
 - **PHP:** `8.2+` with `bcmath`, `pdo_mysql`, `mbstring`, `openssl` extensions
 - **Composer:** `2.x`
 - **Database:** **MySQL 8.0+** or **MariaDB 10.4+** (InnoDB engine)
-- **Node.js & NPM:** `18+` (optional at runtime; pre-configured for Vite + Tailwind CSS v4 builds with graceful CDN fallback)
+- **Node.js & NPM:** `18+` (pre-configured for Vite + Tailwind CSS v4 builds with CDN fallback)
 
 ---
 
@@ -42,7 +103,7 @@ A **Laravel 12** application for managing multi-user digital wallets and executi
 ### 1. Clone the Repository & Install PHP Dependencies
 
 ```bash
-git clone <repository-url> rqmmyat-wallet-system
+git clone https://github.com/3isa2002/rqmmyat-wallet-system.git
 cd rqmmyat-wallet-system
 composer install
 ```
@@ -240,7 +301,7 @@ curl -X GET "http://127.0.0.1:8000/api/transfers/analytics?period=day&currency=E
 
 ## Postman Collection
 
-Import [`postman/RQMMYAT_Wallet_Transfer_API.postman_collection.json`](postman/RQMMYAT_Wallet_Transfer_API.postman_collection.json) directly into Postman. It comes pre-configured with `{{base_url}}`, automatic `{{$guid}}` `Idempotency-Key` generation, an idempotent retry demonstration request, and validation edge-case requests.
+Import [`postman/RQMMYAT_Wallet_Transfer_API.postman_collection.json`](postman/RQMMYAT_Wallet_Transfer_API.postman_collection.json) directly into Postman. It comes pre-configured with `{{base_url}}`, automatic `{{$guid}}` `Idempotency-Key` generation, an idempotent retry demonstration request, analytics/sampling requests, and validation edge-case requests.
 
 ---
 
