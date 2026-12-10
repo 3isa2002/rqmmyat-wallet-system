@@ -55,6 +55,97 @@ Real-time multi-worker HTTP stream showing `201 Created`, `200 Idempotent Replay
 
 ## Project Architecture
 
+RQMMYAT is organized as a domain-first Laravel application. The HTTP layer is intentionally thin: it validates input, delegates to application services, and serializes stable API resources. Financial rules, locking, idempotency, and ledger writes remain inside explicit services and database transactions.
+
+### System shape
+
+```mermaid
+flowchart LR
+    Client[Web Dashboard / Postman / External Stress Tester]
+    Api[HTTP API + Blade Entry Points]
+    Validation[Form Requests + Readonly DTOs]
+    Domain[Application Services]
+    Fee[Server Fee Strategy]
+    Idem[Idempotency Service]
+    Query[Wallet & Analytics Query Services]
+    DB[(MySQL InnoDB)]
+    Ledger[Immutable Wallet Ledger]
+    Events[API Resources + Live Dashboard State]
+
+    Client --> Api
+    Api --> Validation
+    Validation --> Domain
+    Domain --> Fee
+    Domain --> Idem
+    Domain --> DB
+    Query --> DB
+    DB --> Ledger
+    Domain --> Events
+    Query --> Events
+
+    classDef edge fill:#111315,color:#F3F2EE,stroke:#272B30
+    classDef service fill:#D8F3E5,color:#003825,stroke:#006C4A
+    classDef data fill:#ECEAE4,color:#141619,stroke:#8C8980
+    class Client,Api edge
+    class Validation,Domain,Fee,Idem,Query service
+    class DB,Ledger,Events data
+```
+
+### Transfer execution path
+
+The core transfer is deliberately treated as a financial command with a single atomic boundary:
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant R as ExecuteTransferRequest
+    participant S as ExecuteTransferService
+    participant I as IdempotencyService
+    participant F as FeeCalculator
+    participant W as Wallet Rows
+    participant L as Wallet Ledger
+
+    C->>R: POST /api/transfers + Idempotency-Key
+    R->>R: Validate payload and create TransferData
+    R->>S: Execute command
+    S->>I: Reserve / verify request fingerprint
+    I-->>S: New request or cached replay
+    S->>W: Begin transaction + lock wallets in ascending ID order
+    S->>F: Calculate fee with bcmath
+    F-->>S: Applied fee + total debit
+    S->>W: Verify status, currency, balance, and distinct wallets
+    S->>W: Debit sender and credit receiver
+    S->>L: Write immutable transfer_out, transfer_fee, transfer_in rows
+    S-->>I: Commit response for safe replay
+    S-->>C: 201 Created / 200 Replay / 409 Conflict / 422 Rule Error
+```
+
+### Responsibility map
+
+| Boundary | Owns | Does not own |
+|---|---|---|
+| HTTP controllers | Routing, authorization boundary, response status | Fee math, balance mutation, locking |
+| Form Requests | Validation and DTO construction | Database writes |
+| `ExecuteTransferService` | Atomic transfer orchestration and invariants | Presentation formatting |
+| `ConfigurableFeeCalculator` | Server-side percentage, floor, cap, and bcmath rounding | Wallet persistence |
+| `IdempotencyService` | Request fingerprinting, reservation, replay, and conflict state | Transfer business rules |
+| Eloquent models | Persistence mapping and immutable ledger guard | Cross-aggregate orchestration |
+| Query services | Indexed pagination, sampling, and analytics aggregation | Mutating balances |
+| API resources | Stable JSON contract and field visibility | Domain decisions |
+
+### Financial invariants
+
+Every completed transfer must preserve these invariants inside one MySQL transaction:
+
+- Sender and receiver wallets are different, active, and currency-compatible.
+- `sender balance >= amount + applied fee` before any debit is persisted.
+- Wallet rows are locked in deterministic ascending ID order to prevent double-spend races and `AB-BA` deadlocks.
+- One transfer produces three immutable ledger movements: principal out, fee debit, and principal in.
+- Reusing an idempotency key with the same payload replays the original result; changing the payload is rejected.
+- No wallet balance can become negative, including under concurrent requests.
+
+### Repository map
+
 ```text
 app/
 ├── Contracts/FeeCalculatorInterface.php
@@ -91,6 +182,8 @@ app/
     └── Transfer/{ExecuteTransferService,TransferAnalyticsService}.php
     └── Wallet/WalletQueryService.php
 ```
+
+The companion [`wallet-stress-tester`](../wallet-stress-tester) is intentionally kept outside the Laravel application boundary. It behaves like an external client, exercises the public HTTP contract, and performs an independent black-box audit of throughput, server errors, and negative balances.
 
 ---
 
