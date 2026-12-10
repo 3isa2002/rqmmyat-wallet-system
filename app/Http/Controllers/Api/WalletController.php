@@ -18,11 +18,35 @@ final class WalletController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $wallets = $this->walletQueryService->getAllWalletsForDashboard();
+        if ($request->query('sample') === 'random') {
+            $limit = (int) $request->query('limit', 60);
+            $sampled = $this->walletQueryService->sampleRandomWallets($limit);
+
+            return response()->json([
+                'success' => true,
+                'data' => $sampled->map(fn ($wallet) => (new WalletResource($wallet))->resolve($request))->values(),
+                'system_summary' => $this->walletQueryService->getSystemSummaryStats(),
+            ]);
+        }
+
+        $paginator = $this->walletQueryService->getPaginatedWallets(
+            perPage: (int) $request->query('per_page', 12),
+            search: is_string($request->query('search')) ? $request->query('search') : null,
+            currency: is_string($request->query('currency')) ? $request->query('currency') : null,
+            status: is_string($request->query('status')) ? $request->query('status') : null,
+        );
 
         return response()->json([
             'success' => true,
-            'data' => $wallets->map(fn ($wallet) => (new WalletResource($wallet))->resolve($request))->values(),
+            'data' => collect($paginator->items())->map(fn ($wallet) => (new WalletResource($wallet))->resolve($request))->values(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
+                'from' => $paginator->firstItem(),
+                'to' => $paginator->lastItem(),
+            ],
         ]);
     }
 

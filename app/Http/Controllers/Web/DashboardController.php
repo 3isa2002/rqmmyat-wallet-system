@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\WalletResource;
+use App\Services\Transfer\TransferAnalyticsService;
 use App\Services\Wallet\WalletQueryService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -14,11 +15,15 @@ final class DashboardController extends Controller
 {
     public function __construct(
         private readonly WalletQueryService $walletQueryService,
+        private readonly TransferAnalyticsService $analyticsService,
     ) {}
 
     public function index(Request $request): View
     {
-        $wallets = $this->walletQueryService->getAllWalletsForDashboard();
+        $walletsPaginator = $this->walletQueryService->getPaginatedWallets(perPage: 12);
+        $wallets = collect($walletsPaginator->items());
+        $systemSummary = $this->walletQueryService->getSystemSummaryStats();
+        $analytics = $this->analyticsService->getAnalytics('day', 'EGP');
 
         $initialWalletId = $wallets->first()?->id;
         $initialRecentTransactions = collect();
@@ -34,7 +39,15 @@ final class DashboardController extends Controller
 
         return view('dashboard.index', [
             'wallets' => $wallets,
+            'walletsMeta' => [
+                'current_page' => $walletsPaginator->currentPage(),
+                'last_page' => $walletsPaginator->lastPage(),
+                'total' => $walletsPaginator->total(),
+                'per_page' => $walletsPaginator->perPage(),
+            ],
             'walletsJson' => $walletsJson,
+            'systemSummary' => $systemSummary,
+            'analytics' => $analytics,
             'initialWalletId' => $initialWalletId,
             'initialRecentTransactions' => $initialRecentTransactions,
             'feeConfig' => [
