@@ -1,7 +1,29 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="min-h-screen bg-slate-50 pb-16 text-slate-900">
+<div class="ledger-shell min-h-screen bg-[#111315] text-[#141619]">
+    <aside class="ledger-rail" aria-label="System command rail">
+        <div>
+            <div class="ledger-brand">
+                <span class="ledger-brand-mark">R</span>
+                <div>
+                    <div class="ledger-brand-name">RQMMYAT</div>
+                    <div class="ledger-brand-sub">LEDGER OBSERVATORY</div>
+                </div>
+            </div>
+            <div class="ledger-core-status"><span class="telemetry-dot"></span><span>CORE ONLINE</span><span class="acid-mark">ACID</span></div>
+            <nav class="ledger-nav" aria-label="Console navigation">
+                <a class="active" href="#platform-pulse"><span>◈</span> Overview <i></i></a>
+                <a href="#wallet-observatory"><span>▣</span> Wallet Observatory</a>
+                <a href="#transfer-operations"><span>⇄</span> Transfer Operations</a>
+                <a href="#ledger-audit"><span>▤</span> Ledger &amp; Audit</a>
+                <a href="#transfer-analytics"><span>⌁</span> Analytics</a>
+                <a href="#system-health"><span>◌</span> System Health</a>
+            </nav>
+        </div>
+        <div class="ledger-rail-footer"><span class="telemetry-dot"></span><span>LOCAL CONSOLE</span><code>v1.0</code></div>
+    </aside>
+    <div class="ledger-workspace">
     {{-- Crisp Light Mode Top Header --}}
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div class="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
@@ -47,9 +69,9 @@
     {{-- Toast Notification Container --}}
     <div id="toast-container" class="fixed right-4 top-4 z-50 flex max-w-md flex-col gap-2"></div>
 
-    <main class="mx-auto max-w-7xl space-y-8 px-4 pt-6 sm:px-6 lg:px-8">
+    <main class="ledger-main mx-auto max-w-[1480px] space-y-8 px-4 pt-6 sm:px-6 lg:px-8">
         {{-- Global Platform Scale Strip --}}
-        <section class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <section id="platform-pulse" class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
                 <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Provisioned Accounts</p>
                 <div class="mt-2 flex items-baseline justify-between">
@@ -83,7 +105,7 @@
         </section>
 
         {{-- Time-Windowed Transfer Volume & Fee Analytics (Hour / Day / Week / Month) --}}
-        <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+        <section id="transfer-analytics" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
             <div class="flex flex-col gap-4 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h2 class="text-base font-bold text-slate-900">Transfer Activity, Volume &amp; Fee Revenue Analytics</h2>
@@ -175,7 +197,7 @@
         </section>
 
         {{-- 1,000,000-Account Paginated & Searchable Wallet Explorer --}}
-        <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+        <section id="wallet-observatory" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
             <div class="flex flex-col gap-3 border-b border-slate-100 pb-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                     <h2 class="text-base font-bold text-slate-900">Account &amp; Wallet Explorer</h2>
@@ -259,7 +281,7 @@
         </section>
 
         {{-- Bottom Grid: Instant P2P Transfer Form (Any ID 1..1,000,000) + Selected Wallet Audit Trail --}}
-        <section class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <section id="transfer-operations" class="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {{-- Left 4 Cols: 1M-Scale Transfer Form --}}
             <div class="lg:col-span-4">
                 <div id="transfer-panel-card" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
@@ -358,7 +380,7 @@
 
             {{-- Right 8 Cols: Selected Wallet Ledger Audit Trail --}}
             <div class="lg:col-span-8">
-                <div class="rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                <div id="ledger-audit" class="rounded-2xl border border-slate-200 bg-white shadow-2xs">
                     <div class="border-b border-slate-200 p-5">
                         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
@@ -435,6 +457,7 @@
             </div>
         </section>
     </main>
+    </div>
 </div>
 @endsection
 
