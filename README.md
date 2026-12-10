@@ -12,10 +12,10 @@ A production-grade **Laravel 12** application for managing multi-user digital wa
 
 ## Screenshots
 
-### Interactive Blade + Tailwind CSS Wallet Dashboard
-Zero-reload P2P transfer execution, server-side fee feedback, live wallet balance updates, and real-time ledger audit trail:
+### Ledger Observatory — Platform Overview
+The redesigned command-console view surfaces the 1M-account scale, platform liquidity, transfer activity, fee revenue, and live operational events in one system-specific observatory screen:
 
-![Interactive Wallet Dashboard](docs/screenshots/wallet-dashboard.png)
+![RQMMYAT Ledger Observatory Platform Overview](docs/screenshots/wallet-dashboard.png)
 
 ### Companion External Load Tester — 1,000 Randomized Transfers Across 1M Accounts
 A separate external black-box HTTP stress-testing system built specifically to hammer the primary Laravel Transfer API with high-volume, dynamically randomized transfers of mixed types in a short window (`1,000/1,000` transfers completed in `01:14` with **0 errors/deadlocks** and **0 negative balances**):
