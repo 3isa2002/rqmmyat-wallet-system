@@ -17,8 +17,13 @@ Zero-reload P2P transfer execution, server-side fee feedback, live wallet balanc
 
 ![Interactive Wallet Dashboard](docs/screenshots/wallet-dashboard.png)
 
-### Concurrent Load & Live API Response Inspector
-Real-time multi-worker HTTP stress verification demonstrating `201 Created`, `200 Idempotent Replay`, `422` business-rule rejections, live balance deltas, and raw Request/Response JSON inspection:
+### Companion External Load Tester — 1,000 Randomized Transfers Across 1M Accounts
+A separate external black-box HTTP stress-testing system built specifically to hammer the primary Laravel Transfer API with high-volume, dynamically randomized transfers of mixed types in a short window (`1,000/1,000` transfers completed in `01:14` with **0 errors/deadlocks** and **0 negative balances**):
+
+![External Load Tester 1000-Transfer Benchmark](docs/screenshots/external-load-tester-1000.jpg)
+
+### Live Per-Request JSON & Concurrency Inspector
+Real-time multi-worker HTTP stream showing `201 Created`, `200 Idempotent Replay`, `422` business-rule rejections, live wallet deltas, and raw Request/Response JSON inspection:
 
 ![Concurrent Load & Live API Response Inspector](docs/screenshots/concurrency-inspector.png)
 
@@ -322,3 +327,31 @@ The test suite (**24 tests, 152 assertions**) runs directly against **MySQL Inno
 - `TransferIdempotencyTest` — Safe duplicate retry replay, payload mutation rejection, and `409` in-flight lock protection.
 - `TransferConcurrencyTest` — **True multi-process OS concurrency tests** spawning simultaneous PHP workers contending on the same MySQL wallet row (`FOR UPDATE`) to prove zero double-spending and zero `AB-BA` deadlocks.
 - `DashboardFeatureTest` — Blade dashboard rendering verification.
+
+---
+
+## Companion External Stress-Testing System (High-Volume Randomized Load Verifier)
+
+To validate the primary Wallet & Transfer System beyond unit tests and static scripts, I built a **separate standalone External Load Tester & Live API Response Inspector** (a decoupled Node.js SSE service) that acts as an independent external client communicating directly with this Laravel API over HTTP (`GET /api/wallets`, `POST /api/transfers`).
+
+### How It Stress-Tests the Transfer System
+- **Dynamic & Non-Fixed Workload on Every Run:** Instead of replaying fixed, hardcoded scenarios, every test run generates a fresh cryptographic random seed, samples random accounts across the **1,000,000-account** database, randomizes transfer amounts across tiers, and varies probability weights dynamically.
+- **High-Throughput Burst Across Mixed Transfer Types:** Launches **8 concurrent HTTP workers** firing **1,000+ rapid transfers** in under ~1.5 minutes across all real-world and adversarial cases simultaneously:
+  - **Valid Varied Transfers (`201 Created`):** Randomized micro, standard, and high-value P2P transfers across active `EGP` and `USD` accounts.
+  - **Idempotent Network Retries (`200 Replayed`):** Re-sends earlier transfers with identical `Idempotency-Key` headers to confirm cached replay without double-charging.
+  - **Concurrent Key Collisions (`409 Key Lock`):** Multiple workers firing the same `Idempotency-Key` at the exact same millisecond.
+  - **Adversarial & Edge-Case Guards (`422 Rejected`):** Overdraft bursts, tampered `Idempotency-Key` payloads, frozen accounts, cross-currency (`EGP <-> USD`) transfers, self-transfers, and malformed decimal precision.
+- **Live Streaming & Black-Box Audit:** Streams every HTTP request and exact Laravel JSON response in real time and verifies zero `5xx` errors, zero MySQL deadlocks, and zero negative balances.
+
+### Verified 1,000-Transfer Benchmark Results (Seed `#FE80F735`)
+
+| Metric | Observed Result |
+|---|---|
+| **Total Randomized Transfers** | `1,000 / 1,000` (across 180 randomly sampled accounts from 1M pool) |
+| **Total Elapsed Time** | **`01:14` (`74,195 ms`)** — within 5-minute SLA |
+| **Throughput & Latency** | `13.48 req/s` &bull; Avg `591.34 ms` / P95 `905.03 ms` |
+| **Successful Transfers (`201`)** | `694` (`203,509.73` principal moved &bull; `3,543.76` server fees collected) |
+| **Idempotent Replays (`200`)** | `75` (duplicate charges prevented) |
+| **Business Rule Rejections (`422`)** | `230` |
+| **Concurrent Key Locks (`409`)** | `1` |
+| **5xx Errors / Deadlocks / Negative Wallets** | **`0` / `0` / `0` (100% PASSED)** |
