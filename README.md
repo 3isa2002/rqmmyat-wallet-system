@@ -24,7 +24,7 @@ A **Laravel 12** application for managing multi-user digital wallets and executi
   - Retrying the same request due to network timeouts replays the cached response (`X-Idempotent-Replayed: true`) without charging the sender twice.
   - Reusing an `Idempotency-Key` with altered parameters is detected via SHA-256 canonical payload hashing and rejected (`422 IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`), while concurrent in-flight duplicates receive `409 IDEMPOTENCY_REQUEST_IN_PROGRESS`.
 - **Interactive Blade + Tailwind CSS Dashboard:**
-  - Single-page UX at `GET /` displaying live wallet balances, KPI liquidity summaries, a zero-reload `fetch()` transfer form with live DOM updates and toast notifications, and a filterable/paginated transaction audit trail.
+  - Crisp Light-mode single-page console at `GET /` scaled for **1,000,000+ accounts**, featuring platform liquidity KPIs, **Hourly / Daily / Weekly / Monthly transfer volume & fee revenue analytics**, a searchable/paginated account explorer, a zero-reload `fetch()` transfer form with live DOM updates and toast notifications, and a filterable/paginated transaction audit trail.
 
 ---
 
@@ -85,6 +85,12 @@ WALLET_IDEMPOTENCY_TTL_HOURS=24
 
 ```bash
 php artisan migrate --seed
+```
+
+*(Optional — 1,000,000-Account Scale Benchmark)*: To provision **1,000,000 users and 1,000,000 wallets** plus multi-period transfer history across hour/day/week/month windows:
+
+```bash
+php artisan wallet:seed-million --count=1000000 --chunk=50000
 ```
 
 ### 4. Build Frontend Assets & Start Server
@@ -212,6 +218,24 @@ curl -X GET "http://127.0.0.1:8000/api/wallets/1/transactions?direction=debit&ty
   -H "Accept: application/json"
 ```
 
+### 4. Paginated & Searchable Wallets + 1M-Scale Random Sampler
+`GET /api/wallets`
+
+Supports pagination and indexed filtering (`page`, `per_page`, `search`, `currency`, `status`), as well as O(1) primary-key random sampling (`?sample=random&limit=60`).
+
+```bash
+curl -X GET "http://127.0.0.1:8000/api/wallets?per_page=12&currency=EGP&status=active" -H "Accept: application/json"
+```
+
+### 5. Transfer Activity & Fee Revenue Analytics
+`GET /api/transfers/analytics`
+
+Returns transfer counts, principal volume moved, server fees collected, gross deductions, and time-bucket series for `period` in `hour | day | week | month` and `currency` in `EGP | USD`.
+
+```bash
+curl -X GET "http://127.0.0.1:8000/api/transfers/analytics?period=day&currency=EGP" -H "Accept: application/json"
+```
+
 ---
 
 ## Postman Collection
@@ -228,9 +252,10 @@ Configure `rqmmyat_wallet_test` in `phpunit.xml` (pre-configured out of the box)
 php artisan test
 ```
 
-The test suite (**22 tests, 120 assertions**) runs directly against **MySQL InnoDB** and covers:
+The test suite (**24 tests, 152 assertions**) runs directly against **MySQL InnoDB** and covers:
 - `FeeCalculatorTest` — Percentage calculation, min/max fee clamping, and `bcmath` half-up rounding precision.
 - `WalletDetailsApiTest` & `WalletTransactionsApiTest` — Contract structure, pagination, and multi-parameter filtering.
+- `TransferAnalyticsApiTest` — Hourly, daily, weekly, and monthly transfer volume/fee analytics plus paginated and random-sampled wallet queries.
 - `TransferExecutionApiTest` — Server-side fee enforcement, balance mutations, 3-entry audit trail accuracy, and ledger immutability.
 - `TransferEdgeCasesTest` — Self-transfers, insufficient balance when `amount` fits but `amount + fee` exceeds balance, frozen wallets, currency mismatches, and invalid input scales.
 - `TransferIdempotencyTest` — Safe duplicate retry replay, payload mutation rejection, and `409` in-flight lock protection.

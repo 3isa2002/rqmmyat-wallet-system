@@ -22,7 +22,7 @@
       "name": "01. Wallets",
       "item": [
         {
-          "name": "List All Wallets",
+          "name": "List Wallets (Paginated & Filterable)",
           "request": {
             "method": "GET",
             "header": [
@@ -32,11 +32,67 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/wallets",
+              "raw": "{{base_url}}/api/wallets?per_page=12&page=1",
               "host": ["{{base_url}}"],
-              "path": ["api", "wallets"]
+              "path": ["api", "wallets"],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "12"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "search",
+                  "value": "542819",
+                  "description": "Search by wallet ID, wallet_number (WLT-...), owner name, or email",
+                  "disabled": true
+                },
+                {
+                  "key": "currency",
+                  "value": "EGP",
+                  "description": "EGP | USD",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "active",
+                  "description": "active | frozen",
+                  "disabled": true
+                }
+              ]
             },
-            "description": "Retrieve all wallets with their owner profiles, currency, status, and live balances."
+            "description": "Retrieve paginated wallets with optional search, currency, and status filtering."
+          }
+        },
+        {
+          "name": "Sample Random Wallets (O(1) 1M-Scale Sampler)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/wallets?sample=random&limit=12",
+              "host": ["{{base_url}}"],
+              "path": ["api", "wallets"],
+              "query": [
+                {
+                  "key": "sample",
+                  "value": "random"
+                },
+                {
+                  "key": "limit",
+                  "value": "12"
+                }
+              ]
+            },
+            "description": "Draws random wallets across 1,000,000+ rows using O(1) primary-key sampling along with global platform liquidity summary."
           }
         },
         {
@@ -120,6 +176,36 @@
               ]
             },
             "description": "Required Endpoint: GET /api/wallets/{id}/transactions — Retrieves paginated transaction audit trail with optional filtering."
+          }
+        },
+        {
+          "name": "Get Transfer Analytics (Hour / Day / Week / Month)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/transfers/analytics?period=day&currency=EGP",
+              "host": ["{{base_url}}"],
+              "path": ["api", "transfers", "analytics"],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "day",
+                  "description": "hour | day | week | month"
+                },
+                {
+                  "key": "currency",
+                  "value": "EGP",
+                  "description": "EGP | USD"
+                }
+              ]
+            },
+            "description": "Retrieves transfer counts, principal volume moved, server fees collected, and time-bucket chart series across hour, day, week, or month windows."
           }
         }
       ]
