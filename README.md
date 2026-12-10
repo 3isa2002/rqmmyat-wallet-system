@@ -1,0 +1,238 @@
+# Wallet & Instant P2P Transfer System
+
+A **Laravel 12** application for managing multi-user digital wallets and executing instant peer-to-peer (P2P) balance transfers with **strict server-side fee calculation**, **immutable financial auditability**, **deadlock-free pessimistic concurrency control**, and **idempotency duplicate-request protection**.
+
+---
+
+## Key Engineering Highlights
+
+- **Clean Layered Architecture (Zero Business Logic in Controllers):**
+  - **Form Requests** (`ExecuteTransferRequest`, `ListWalletTransactionsRequest`) handle input validation and construct immutable **PHP 8.2 `readonly` DTOs**.
+  - **Strategy / Contract Pattern** (`FeeCalculatorInterface` & `ConfigurableFeeCalculator`) computes transfer fees exclusively on the server using arbitrary-precision `bcmath`.
+  - **Domain Services** (`ExecuteTransferService`, `IdempotencyService`, `WalletQueryService`) encapsulate ACID transaction boundaries, row locking, and ledger persistence.
+  - **Backed Enums** (`WalletStatus`, `TransferStatus`, `TransactionType`, `TransactionDirection`, `IdempotencyStatus`) and **Domain Exceptions** ensure type safety and standardized JSON error responses (`404`, `409`, `422`).
+  - **Eloquent API Resources** (`WalletResource`, `TransferSummaryResource`, `WalletTransactionResource`) enforce clean API contracts.
+- **Financial Accuracy & Complete Audit Trail:**
+  - All monetary columns use MySQL `DECIMAL(18, 2)` paired with PHP `bcmath` (`bcadd`, `bcsub`, `bcmul`, `bcdiv`, `bccomp`) — eliminating IEEE-754 floating-point drift.
+  - Database-level `CHECK` constraints enforce non-negative wallet balances (`balance >= 0`), positive transfer amounts, and distinct sender/receiver wallets.
+  - Every balance movement writes immutable entries to `wallet_transactions` recording exact `balance_before` and `balance_after`. An Eloquent model guard throws a `LogicException` if any code attempts to update or delete an existing ledger entry.
+- **Concurrency & Deadlock Prevention:**
+  - Inside `DB::transaction`, `ExecuteTransferService` sorts the two wallet IDs in ascending numerical order (`min(sender, receiver)` then `max(sender, receiver)`) before executing `SELECT ... FOR UPDATE`.
+  - This guarantees serial consistency when concurrent requests target the same wallet **and** eliminates `AB-BA` deadlocks when Wallet A and Wallet B transfer to each other simultaneously.
+- **Duplicate Request Protection (Idempotency):**
+  - `POST /api/transfers` enforces an `Idempotency-Key` header backed by the `idempotency_keys` table and a unique key on `transfers.idempotency_key`.
+  - Retrying the same request due to network timeouts replays the cached response (`X-Idempotent-Replayed: true`) without charging the sender twice.
+  - Reusing an `Idempotency-Key` with altered parameters is detected via SHA-256 canonical payload hashing and rejected (`422 IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`), while concurrent in-flight duplicates receive `409 IDEMPOTENCY_REQUEST_IN_PROGRESS`.
+- **Interactive Blade + Tailwind CSS Dashboard:**
+  - Single-page UX at `GET /` displaying live wallet balances, KPI liquidity summaries, a zero-reload `fetch()` transfer form with live DOM updates and toast notifications, and a filterable/paginated transaction audit trail.
+
+---
+
+## Requirements
+
+- **PHP:** `8.2+` with `bcmath`, `pdo_mysql`, `mbstring`, `openssl` extensions
+- **Composer:** `2.x`
+- **Database:** **MySQL 8.0+** or **MariaDB 10.4+** (InnoDB engine)
+- **Node.js & NPM:** `18+` (optional at runtime; pre-configured for Vite + Tailwind CSS v4 builds with graceful CDN fallback)
+
+---
+
+## Setup Instructions
+
+### 1. Clone the Repository & Install PHP Dependencies
+
+```bash
+git clone <repository-url> rqmmyat-wallet-system
+cd rqmmyat-wallet-system
+composer install
+```
+
+### 2. Configure Environment & MySQL Database
+
+```bash
+cp .env.example .env
+php artisan key:generate
+```
+
+Create two MySQL databases (`rqmmyat_wallet` for the application, and `rqmmyat_wallet_test` for running automated tests):
+
+```sql
+CREATE DATABASE rqmmyat_wallet CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE rqmmyat_wallet_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Update `.env` with your MySQL credentials:
+
+```dotenv
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=rqmmyat_wallet
+DB_USERNAME=root
+DB_PASSWORD=
+
+# Configurable Server-Side Fee Policy
+WALLET_DEFAULT_CURRENCY=EGP
+WALLET_FEE_PERCENTAGE=1.50
+WALLET_FEE_MIN=2.00
+WALLET_FEE_MAX=50.00
+WALLET_MIN_TRANSFER_AMOUNT=1.00
+WALLET_MAX_TRANSFER_AMOUNT=100000.00
+WALLET_IDEMPOTENCY_TTL_HOURS=24
+```
+
+### 3. Run Migrations & Seed Sample Data
+
+```bash
+php artisan migrate --seed
+```
+
+### 4. Build Frontend Assets & Start Server
+
+```bash
+npm install
+npm run build
+php artisan serve
+```
+
+Visit **`http://127.0.0.1:8000`** in your browser to use the interactive Wallet Dashboard.
+
+---
+
+## Seeded Sample Wallets
+
+Running `php artisan migrate:fresh --seed` provisions 5 realistic wallets and executes 3 sample P2P transfers through `ExecuteTransferService`:
+
+| ID | Wallet Number | Owner | Currency | Status | Opening Deposit | Post-Seed Balance | Purpose |
+|---|---|---|---|---|---|---|---|
+| `1` | `WLT-EGP-1001` | Ahmed Hassan | `EGP` | `active` | `5,000.00` | `4,517.00` | Active sender/receiver |
+| `2` | `WLT-EGP-1002` | Sara Mahmoud | `EGP` | `active` | `2,500.00` | `2,717.30` | Active sender/receiver |
+| `3` | `WLT-EGP-1003` | Mohamed Eissa | `EGP` | `active` | `450.00` | `705.00` | Active low-balance wallet |
+| `4` | `WLT-USD-2001` | Nour Ibrahim | `USD` | `active` | `1,200.00` | `1,200.00` | Cross-currency edge-case testing |
+| `5` | `WLT-EGP-9001` | Omar Khaled | `EGP` | `frozen` | `850.00` | `850.00` | Frozen wallet edge-case testing |
+
+---
+
+## Server-Side Fee Formula
+
+Configured in `config/wallet.php`:
+- **Base Formula:** `raw_fee = round_half_up(amount * 1.50%, 2)` using `bcmath`
+- **Minimum Fee Floor:** `2.00`
+- **Maximum Fee Cap:** `50.00`
+- **Total Sender Deduction:** `amount + applied_fee` (receiver is credited the exact `amount`).
+- **Ledger Movements per Transfer:**
+  1. `transfer_out` (`debit` on sender for `amount`)
+  2. `transfer_fee` (`debit` on sender for `applied_fee`)
+  3. `transfer_in` (`credit` on receiver for `amount`)
+
+---
+
+## REST API Documentation
+
+### 1. Retrieve Wallet Details & Recent Transactions
+`GET /api/wallets/{id}`
+
+```bash
+curl -X GET "http://127.0.0.1:8000/api/wallets/1" -H "Accept: application/json"
+```
+
+### 2. Execute Instant P2P Transfer
+`POST /api/transfers`
+
+- **Required Header:** `Idempotency-Key: <unique-key-per-transfer-intent>`
+
+```bash
+curl -X POST "http://127.0.0.1:8000/api/transfers" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d" \
+  -d '{
+    "sender_wallet_id": 1,
+    "receiver_wallet_id": 2,
+    "amount": "250.00",
+    "description": "Invoice settlement #104"
+  }'
+```
+
+**Sample `201 Created` Response:**
+```json
+{
+  "success": true,
+  "message": "Transfer executed successfully.",
+  "idempotent_replay": false,
+  "data": {
+    "transfer": {
+      "id": 4,
+      "reference": "TRF-20261209-9K4P2X7M1Q",
+      "status": "completed",
+      "currency": "EGP",
+      "amount": "250.00",
+      "applied_fee": "3.75",
+      "total_deducted": "253.75",
+      "fee_details": {
+        "rate_percent": "1.50",
+        "min_fee": "2.00",
+        "max_fee": "50.00",
+        "currency": "EGP"
+      },
+      "description": "Invoice settlement #104",
+      "sender_wallet": {
+        "id": 1,
+        "wallet_number": "WLT-EGP-1001",
+        "owner_name": "Ahmed Hassan"
+      },
+      "receiver_wallet": {
+        "id": 2,
+        "wallet_number": "WLT-EGP-1002",
+        "owner_name": "Sara Mahmoud"
+      },
+      "created_at": "2026-12-09T20:35:00+02:00"
+    },
+    "applied_fee": "3.75",
+    "total_deducted": "253.75",
+    "updated_sender_balance": "4263.25"
+  }
+}
+```
+
+### 3. Retrieve Paginated & Filtered Wallet Transactions
+`GET /api/wallets/{id}/transactions`
+
+Supported query parameters:
+- `page` (integer, default `1`)
+- `per_page` (integer `1..100`, default `15`)
+- `type` (`deposit`, `transfer_out`, `transfer_in`, `transfer_fee`)
+- `direction` (`credit`, `debit`)
+- `date_from` / `date_to` (`YYYY-MM-DD`)
+- `min_amount` / `max_amount` (decimal)
+- `search` (matches transaction `reference` or `description`)
+
+```bash
+curl -X GET "http://127.0.0.1:8000/api/wallets/1/transactions?direction=debit&type=transfer_out&per_page=10" \
+  -H "Accept: application/json"
+```
+
+---
+
+## Postman Collection
+
+Import [`postman/RQMMYAT_Wallet_Transfer_API.postman_collection.json`](postman/RQMMYAT_Wallet_Transfer_API.postman_collection.json) directly into Postman. It comes pre-configured with `{{base_url}}`, automatic `{{$guid}}` `Idempotency-Key` generation, an idempotent retry demonstration request, and validation edge-case requests.
+
+---
+
+## Running Automated Tests
+
+Configure `rqmmyat_wallet_test` in `phpunit.xml` (pre-configured out of the box) and run:
+
+```bash
+php artisan test
+```
+
+The test suite (**22 tests, 120 assertions**) runs directly against **MySQL InnoDB** and covers:
+- `FeeCalculatorTest` — Percentage calculation, min/max fee clamping, and `bcmath` half-up rounding precision.
+- `WalletDetailsApiTest` & `WalletTransactionsApiTest` — Contract structure, pagination, and multi-parameter filtering.
+- `TransferExecutionApiTest` — Server-side fee enforcement, balance mutations, 3-entry audit trail accuracy, and ledger immutability.
+- `TransferEdgeCasesTest` — Self-transfers, insufficient balance when `amount` fits but `amount + fee` exceeds balance, frozen wallets, currency mismatches, and invalid input scales.
+- `TransferIdempotencyTest` — Safe duplicate retry replay, payload mutation rejection, and `409` in-flight lock protection.
+- `TransferConcurrencyTest` — **True multi-process OS concurrency tests** spawning simultaneous PHP workers contending on the same MySQL wallet row (`FOR UPDATE`) to prove zero double-spending and zero `AB-BA` deadlocks.
+- `DashboardFeatureTest` — Blade dashboard rendering verification.

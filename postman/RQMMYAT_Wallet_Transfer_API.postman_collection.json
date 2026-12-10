@@ -1,0 +1,315 @@
+{
+  "info": {
+    "_postman_id": "8f29e6f4-4c51-4a7d-9b30-2a19d5e80101",
+    "name": "RQMMYAT — Wallet & Instant Transfer System API",
+    "description": "Complete Postman Collection for the RQMMYAT Laravel 12 Technical Assessment (Wallet & Instant P2P Transfer System).\n\nIncludes:\n1. Wallet Details & Live Balances (`GET /api/wallets/{id}`)\n2. Execute Instant P2P Transfer (`POST /api/transfers` with server-side fee calculation & `Idempotency-Key` protection)\n3. Paginated & Filtered Wallet Transactions (`GET /api/wallets/{id}/transactions`)\n4. Edge Case & Safeguard Scenarios (Idempotent Replay, Self-Transfer, Insufficient Balance + Fee, Frozen Wallet, Cross-Currency)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "last_idempotency_key",
+      "value": "idem-fixed-replay-demo-0001",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01. Wallets",
+      "item": [
+        {
+          "name": "List All Wallets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/wallets",
+              "host": ["{{base_url}}"],
+              "path": ["api", "wallets"]
+            },
+            "description": "Retrieve all wallets with their owner profiles, currency, status, and live balances."
+          }
+        },
+        {
+          "name": "Get Wallet Details & Recent Transactions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/wallets/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "wallets", "1"]
+            },
+            "description": "Required Endpoint: GET /api/wallets/{id} — Retrieves wallet details, current live balance, and the 10 most recent ledger movements."
+          }
+        },
+        {
+          "name": "Get Wallet Transaction History (Paginated & Filtered)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/wallets/1/transactions?per_page=15&page=1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "wallets", "1", "transactions"],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "15"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "type",
+                  "value": "transfer_out",
+                  "description": "deposit | transfer_out | transfer_in | transfer_fee",
+                  "disabled": true
+                },
+                {
+                  "key": "direction",
+                  "value": "debit",
+                  "description": "credit | debit",
+                  "disabled": true
+                },
+                {
+                  "key": "date_from",
+                  "value": "2026-12-01",
+                  "disabled": true
+                },
+                {
+                  "key": "date_to",
+                  "value": "2026-12-31",
+                  "disabled": true
+                },
+                {
+                  "key": "min_amount",
+                  "value": "10.00",
+                  "disabled": true
+                },
+                {
+                  "key": "max_amount",
+                  "value": "5000.00",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "settlement",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Required Endpoint: GET /api/wallets/{id}/transactions — Retrieves paginated transaction audit trail with optional filtering."
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. P2P Transfers",
+      "item": [
+        {
+          "name": "Execute P2P Transfer (Auto Unique Idempotency-Key)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Automatically generates a unique UUID v4 per request."
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sender_wallet_id\": 1,\n  \"receiver_wallet_id\": 2,\n  \"amount\": \"250.00\",\n  \"description\": \"Invoice settlement #104\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/transfers",
+              "host": ["{{base_url}}"],
+              "path": ["api", "transfers"]
+            },
+            "description": "Required Endpoint: POST /api/transfers — Executes an ACID-locked P2P transfer with strict server-side fee calculation and returns the transfer summary, applied fee, and updated sender balance."
+          }
+        },
+        {
+          "name": "Idempotency Retry Demo (Run Twice — Replays Safely)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{last_idempotency_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sender_wallet_id\": 1,\n  \"receiver_wallet_id\": 2,\n  \"amount\": \"120.00\",\n  \"description\": \"Safe network retry demonstration\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/transfers",
+              "host": ["{{base_url}}"],
+              "path": ["api", "transfers"]
+            },
+            "description": "Send this request twice: the first call returns 201 Created and deducts balance once; the second call returns 200 OK with `idempotent_replay: true` and `X-Idempotent-Replayed: true` without charging again."
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Validation & Business Rule Edge Cases",
+      "item": [
+        {
+          "name": "Reject Self-Transfer (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sender_wallet_id\": 1,\n  \"receiver_wallet_id\": 1,\n  \"amount\": \"100.00\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/transfers",
+              "host": ["{{base_url}}"],
+              "path": ["api", "transfers"]
+            }
+          }
+        },
+        {
+          "name": "Reject Insufficient Balance Including Fee (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sender_wallet_id\": 3,\n  \"receiver_wallet_id\": 1,\n  \"amount\": \"99999.00\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/transfers",
+              "host": ["{{base_url}}"],
+              "path": ["api", "transfers"]
+            }
+          }
+        },
+        {
+          "name": "Reject Frozen Wallet Transfer (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sender_wallet_id\": 5,\n  \"receiver_wallet_id\": 1,\n  \"amount\": \"50.00\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/transfers",
+              "host": ["{{base_url}}"],
+              "path": ["api", "transfers"]
+            }
+          }
+        },
+        {
+          "name": "Reject Cross-Currency Transfer EGP -> USD (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sender_wallet_id\": 1,\n  \"receiver_wallet_id\": 4,\n  \"amount\": \"100.00\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/transfers",
+              "host": ["{{base_url}}"],
+              "path": ["api", "transfers"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
